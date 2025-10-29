@@ -1,0 +1,511 @@
+{% extends "base.html" %}
+
+{% block title %}Lista de Trabajos - Gestión de Trabajos{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">
+                    <i class="fas fa-list me-2"></i>
+                    Lista de Trabajos de Campo
+                </h4>
+                <div>
+                    <a href="{{ url_for('upload_file') }}" class="btn btn-primary">
+                        <i class="fas fa-plus me-2"></i>Agregar Trabajos
+                    </a>
+                </div>
+            </div>
+            <div class="card-body">
+                <!-- Filtros y búsqueda -->
+                <div class="row mb-4">
+                    <div class="col-md-4">
+                        <div class="input-group">
+                            <span class="input-group-text">
+                                <i class="fas fa-search"></i>
+                            </span>
+                            <input type="text" class="form-control" id="search-input" 
+                                   placeholder="Buscar por descripción...">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <select class="form-select" id="status-filter">
+                            <option value="">Todos los estados</option>
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="En Progreso">En Progreso</option>
+                            <option value="Completado">Completado</option>
+                            <option value="Cancelado">Cancelado</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select class="form-select" id="sort-by">
+                            <option value="fecha_inicio">Ordenar por Fecha</option>
+                            <option value="costo_total">Ordenar por Costo</option>
+                            <option value="descripcion">Ordenar por Descripción</option>
+                            <option value="estado">Ordenar por Estado</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button class="btn btn-outline-secondary w-100" onclick="clearFilters()">
+                            <i class="fas fa-times me-2"></i>Limpiar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Estadísticas rápidas -->
+                <div class="row mb-4">
+                    <div class="col-md-3">
+                        <div class="card bg-primary text-white">
+                            <div class="card-body text-center">
+                                <h5 id="total-count">{{ jobs|length if jobs else 0 }}</h5>
+                                <small>Total de Trabajos</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-success text-white">
+                            <div class="card-body text-center">
+                                <h5 id="completed-count">0</h5>
+                                <small>Completados</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-warning text-white">
+                            <div class="card-body text-center">
+                                <h5 id="pending-count">0</h5>
+                                <small>Pendientes</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card bg-info text-white">
+                            <div class="card-body text-center">
+                                <h5 id="total-cost-display">$0</h5>
+                                <small>Costo Total</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabla de trabajos -->
+                {% if jobs %}
+                <div class="table-responsive">
+                    <table class="table table-hover" id="jobs-table">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <input type="checkbox" id="select-all" class="form-check-input">
+                                </th>
+                                <th>ID</th>
+                                <th>Descripción</th>
+                                <th>Estado</th>
+                                <th>Fecha Inicio</th>
+                                <th>Fecha Fin</th>
+                                <th>Costo</th>
+                                <th>Ubicación</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="jobs-tbody">
+                            {% for job in jobs %}
+                            <tr data-job-id="{{ job.id }}" 
+                                data-status="{{ job.estado }}" 
+                                data-cost="{{ job.costo_total or 0 }}"
+                                data-description="{{ job.descripcion|lower }}">
+                                <td>
+                                    <input type="checkbox" class="form-check-input job-checkbox" 
+                                           value="{{ job.id }}">
+                                </td>
+                                <td>
+                                    <strong class="text-primary">#{{ job.id }}</strong>
+                                </td>
+                                <td>
+                                    <div class="job-description">
+                                        {{ job.descripcion[:60] }}{% if job.descripcion|length > 60 %}...{% endif %}
+                                    </div>
+                                    {% if job.descripcion|length > 60 %}
+                                    <small class="text-muted">
+                                        <a href="#" onclick="toggleDescription(this)" class="text-decoration-none">
+                                            Ver más
+                                        </a>
+                                    </small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-{{ 'success' if job.estado == 'Completado' else 'warning' if job.estado == 'En Progreso' else 'danger' if job.estado == 'Cancelado' else 'secondary' }}">
+                                        {{ job.estado }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if job.fecha_inicio %}
+                                        {{ job.fecha_inicio.strftime('%d/%m/%Y') }}
+                                    {% else %}
+                                        <span class="text-muted">N/A</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if job.fecha_fin %}
+                                        {{ job.fecha_fin.strftime('%d/%m/%Y') }}
+                                    {% else %}
+                                        <span class="text-muted">N/A</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <strong class="text-success">
+                                        ${{ "{:,.2f}".format(job.costo_total or 0) }}
+                                    </strong>
+                                </td>
+                                <td>
+                                    <span class="text-truncate d-inline-block" style="max-width: 150px;" 
+                                          title="{{ job.ubicacion }}">
+                                        {{ job.ubicacion or 'N/A' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="btn-group" role="group">
+                                        <a href="{{ url_for('job_detail', job_id=job.id) }}" 
+                                           class="btn btn-sm btn-outline-primary" title="Ver detalles">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-outline-warning" 
+                                                onclick="editJob({{ job.id }})" title="Editar">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" 
+                                                onclick="deleteJob({{ job.id }})" title="Eliminar">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Paginación -->
+                <nav aria-label="Paginación de trabajos" class="mt-4">
+                    <ul class="pagination justify-content-center" id="pagination">
+                        <!-- La paginación se generará dinámicamente -->
+                    </ul>
+                </nav>
+
+                <!-- Acciones en lote -->
+                <div class="mt-3" id="bulk-actions" style="display: none;">
+                    <div class="alert alert-info">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span>
+                                <i class="fas fa-info-circle me-2"></i>
+                                <span id="selected-count">0</span> trabajos seleccionados
+                            </span>
+                            <div>
+                                <button class="btn btn-sm btn-warning me-2" onclick="bulkUpdateStatus()">
+                                    <i class="fas fa-edit me-1"></i>Cambiar Estado
+                                </button>
+                                <button class="btn btn-sm btn-danger" onclick="bulkDelete()">
+                                    <i class="fas fa-trash me-1"></i>Eliminar Seleccionados
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {% else %}
+                <!-- Estado vacío -->
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-4x text-muted mb-3"></i>
+                    <h4 class="text-muted">No hay trabajos registrados</h4>
+                    <p class="text-muted mb-4">
+                        Comienza subiendo un archivo Excel con datos de trabajos de campo.
+                    </p>
+                    <a href="{{ url_for('upload_file') }}" class="btn btn-primary btn-lg">
+                        <i class="fas fa-plus me-2"></i>Subir Primer Archivo
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para editar trabajo -->
+<div class="modal fade" id="editJobModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Editar Trabajo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="edit-job-form">
+                    <input type="hidden" id="edit-job-id">
+                    <div class="mb-3">
+                        <label for="edit-descripcion" class="form-label">Descripción</label>
+                        <textarea class="form-control" id="edit-descripcion" rows="3"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit-estado" class="form-label">Estado</label>
+                        <select class="form-select" id="edit-estado">
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="En Progreso">En Progreso</option>
+                            <option value="Completado">Completado</option>
+                            <option value="Cancelado">Cancelado</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit-costo" class="form-label">Costo Total</label>
+                        <input type="number" class="form-control" id="edit-costo" step="0.01">
+                    </div>
+                    <div class="mb-3">
+                        <label for="edit-ubicacion" class="form-label">Ubicación</label>
+                        <input type="text" class="form-control" id="edit-ubicacion">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="saveJobChanges()">Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Variables globales
+    let allJobs = [];
+    let filteredJobs = [];
+    let currentPage = 1;
+    const jobsPerPage = 10;
+
+    // Inicializar
+    initializeJobsList();
+    setupEventListeners();
+    updateStatistics();
+
+    function initializeJobsList() {
+        const rows = document.querySelectorAll('#jobs-tbody tr');
+        allJobs = Array.from(rows).map(row => ({
+            element: row,
+            id: row.dataset.jobId,
+            status: row.dataset.status,
+            cost: parseFloat(row.dataset.cost || 0),
+            description: row.dataset.description
+        }));
+        filteredJobs = [...allJobs];
+        renderPagination();
+    }
+
+    function setupEventListeners() {
+        // Búsqueda
+        document.getElementById('search-input').addEventListener('input', filterJobs);
+        
+        // Filtro por estado
+        document.getElementById('status-filter').addEventListener('change', filterJobs);
+        
+        // Ordenamiento
+        document.getElementById('sort-by').addEventListener('change', sortJobs);
+        
+        // Selección múltiple
+        document.getElementById('select-all').addEventListener('change', toggleSelectAll);
+        
+        // Checkboxes individuales
+        document.querySelectorAll('.job-checkbox').forEach(checkbox => {
+            checkbox.addEventListener('change', updateBulkActions);
+        });
+    }
+
+    function filterJobs() {
+        const searchTerm = document.getElementById('search-input').value.toLowerCase();
+        const statusFilter = document.getElementById('status-filter').value;
+
+        filteredJobs = allJobs.filter(job => {
+            const matchesSearch = job.description.includes(searchTerm);
+            const matchesStatus = !statusFilter || job.status === statusFilter;
+            return matchesSearch && matchesStatus;
+        });
+
+        currentPage = 1;
+        renderJobs();
+        renderPagination();
+        updateStatistics();
+    }
+
+    function sortJobs() {
+        const sortBy = document.getElementById('sort-by').value;
+        
+        filteredJobs.sort((a, b) => {
+            switch(sortBy) {
+                case 'costo_total':
+                    return b.cost - a.cost;
+                case 'descripcion':
+                    return a.description.localeCompare(b.description);
+                case 'estado':
+                    return a.status.localeCompare(b.status);
+                default: // fecha_inicio
+                    return parseInt(b.id) - parseInt(a.id);
+            }
+        });
+
+        renderJobs();
+    }
+
+    function renderJobs() {
+        const tbody = document.getElementById('jobs-tbody');
+        const startIndex = (currentPage - 1) * jobsPerPage;
+        const endIndex = startIndex + jobsPerPage;
+        
+        // Ocultar todas las filas
+        allJobs.forEach(job => {
+            job.element.style.display = 'none';
+        });
+        
+        // Mostrar solo las filas filtradas y paginadas
+        filteredJobs.slice(startIndex, endIndex).forEach(job => {
+            job.element.style.display = '';
+        });
+    }
+
+    function renderPagination() {
+        const totalPages = Math.ceil(filteredJobs.length / jobsPerPage);
+        const pagination = document.getElementById('pagination');
+        
+        if (totalPages <= 1) {
+            pagination.innerHTML = '';
+            return;
+        }
+
+        let paginationHTML = '';
+        
+        // Botón anterior
+        paginationHTML += `
+            <li class="page-item ${currentPage === 1 ? 'disabled' : ''}">
+                <a class="page-link" href="#" onclick="changePage(${currentPage - 1})">Anterior</a>
+            </li>
+        `;
+        
+        // Números de página
+        for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || (i >= currentPage - 2 && i <= currentPage + 2)) {
+                paginationHTML += `
+                    <li class="page-item ${i === currentPage ? 'active' : ''}">
+                        <a class="page-link" href="#" onclick="changePage(${i})">${i}</a>
+                    </li>
+                `;
+            } else if (i === currentPage - 3 || i === currentPage + 3) {
+                paginationHTML += '<li class="page-item disabled"><span class="page-link">...</span></li>';
+            }
+        }
+        
+        // Botón siguiente
+        paginationHTML += `
+            <li class="page-item ${currentPage === totalPages ? 'disabled' : ''}">
+                <a class="page-link" href="#" onclick="changePage(${currentPage + 1})">Siguiente</a>
+            </li>
+        `;
+        
+        pagination.innerHTML = paginationHTML;
+    }
+
+    window.changePage = function(page) {
+        const totalPages = Math.ceil(filteredJobs.length / jobsPerPage);
+        if (page >= 1 && page <= totalPages) {
+            currentPage = page;
+            renderJobs();
+            renderPagination();
+        }
+    };
+
+    function updateStatistics() {
+        const total = filteredJobs.length;
+        const completed = filteredJobs.filter(job => job.status === 'Completado').length;
+        const pending = filteredJobs.filter(job => job.status === 'Pendiente').length;
+        const totalCost = filteredJobs.reduce((sum, job) => sum + job.cost, 0);
+
+        document.getElementById('total-count').textContent = total;
+        document.getElementById('completed-count').textContent = completed;
+        document.getElementById('pending-count').textContent = pending;
+        document.getElementById('total-cost-display').textContent = `$${totalCost.toLocaleString('es-ES', {minimumFractionDigits: 2})}`;
+    }
+
+    function toggleSelectAll() {
+        const selectAll = document.getElementById('select-all');
+        const checkboxes = document.querySelectorAll('.job-checkbox');
+        
+        checkboxes.forEach(checkbox => {
+            checkbox.checked = selectAll.checked;
+        });
+        
+        updateBulkActions();
+    }
+
+    function updateBulkActions() {
+        const selectedCheckboxes = document.querySelectorAll('.job-checkbox:checked');
+        const bulkActions = document.getElementById('bulk-actions');
+        const selectedCount = document.getElementById('selected-count');
+        
+        if (selectedCheckboxes.length > 0) {
+            bulkActions.style.display = 'block';
+            selectedCount.textContent = selectedCheckboxes.length;
+        } else {
+            bulkActions.style.display = 'none';
+        }
+    }
+
+    window.clearFilters = function() {
+        document.getElementById('search-input').value = '';
+        document.getElementById('status-filter').value = '';
+        document.getElementById('sort-by').value = 'fecha_inicio';
+        filterJobs();
+    };
+
+    window.toggleDescription = function(element) {
+        // Implementar toggle de descripción completa
+        const row = element.closest('tr');
+        const descriptionDiv = row.querySelector('.job-description');
+        // Lógica para mostrar/ocultar descripción completa
+    };
+
+    window.editJob = function(jobId) {
+        // Implementar edición de trabajo
+        const modal = new bootstrap.Modal(document.getElementById('editJobModal'));
+        document.getElementById('edit-job-id').value = jobId;
+        modal.show();
+    };
+
+    window.deleteJob = function(jobId) {
+        if (confirm('¿Estás seguro de que quieres eliminar este trabajo?')) {
+            // Implementar eliminación
+            console.log('Eliminar trabajo:', jobId);
+        }
+    };
+
+    window.bulkUpdateStatus = function() {
+        const selectedIds = Array.from(document.querySelectorAll('.job-checkbox:checked'))
+                                .map(cb => cb.value);
+        console.log('Actualizar estado en lote:', selectedIds);
+    };
+
+    window.bulkDelete = function() {
+        const selectedIds = Array.from(document.querySelectorAll('.job-checkbox:checked'))
+                                .map(cb => cb.value);
+        if (confirm(`¿Estás seguro de que quieres eliminar ${selectedIds.length} trabajos?`)) {
+            console.log('Eliminar en lote:', selectedIds);
+        }
+    };
+
+    window.saveJobChanges = function() {
+        // Implementar guardado de cambios
+        const modal = bootstrap.Modal.getInstance(document.getElementById('editJobModal'));
+        modal.hide();
+    };
+
+    // Renderizar trabajos inicialmente
+    renderJobs();
+});
+</script>
+{% endblock %}
