@@ -28,7 +28,8 @@ app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 # Inicializar el procesador ETL
-etl_processor = ETLProcessor()
+# Usar la base de datos ubicada en el directorio 'db'
+etl_processor = ETLProcessor(db_path=os.path.join('db', 'trabajos_campo_setiembre.db'))
 
 def allowed_file(filename):
     """Verifica si el archivo tiene una extensión permitida"""
@@ -144,10 +145,72 @@ def job_detail(job_id):
         
         # Crear gráficos específicos del trabajo
         charts = create_job_charts(job_details)
-        
+        # Mapear datos al objeto 'job' esperado por la plantilla
+        ji = job_details.get('job_info', {})
+        fecha_inicio = None
+        try:
+            if ji.get('fecha'):
+                fecha_inicio = datetime.fromisoformat(str(ji.get('fecha')))
+        except Exception:
+            fecha_inicio = None
+
+        job = {
+            'id': ji.get('id'),
+            'estado': 'Pendiente',
+            'descripcion': ji.get('trabajo'),
+            'fecha_inicio': fecha_inicio,
+            'fecha_fin': None,
+            'ubicacion': ji.get('mina'),
+            'costo_total': ji.get('costo_total') or 0
+        }
+
+        # Calcular prev/next y relacionados de forma simple
+        all_jobs = etl_processor.get_all_jobs()
+        # Ordenar por id
+        try:
+            all_jobs_sorted = sorted(all_jobs, key=lambda x: x.get('id'))
+        except Exception:
+            all_jobs_sorted = all_jobs
+        ids = [j.get('id') for j in all_jobs_sorted]
+        idx = ids.index(job_id) if job_id in ids else -1
+        prev_job = {'id': ids[idx-1]} if idx > 0 else None
+        next_job = {'id': ids[idx+1]} if idx >= 0 and idx+1 < len(ids) else None
+
+        # Trabajos relacionados: mismos campos básicos
+        related_jobs = []
+        for j in all_jobs_sorted:
+            if j.get('id') == job_id:
+                continue
+            related_jobs.append({
+                'id': j.get('id'),
+                'descripcion': j.get('trabajo')
+            })
+            if len(related_jobs) >= 5:
+                break
+
+        # Estadísticas del trabajo: ranking y progreso ficticio
+        try:
+            df_jobs = pd.DataFrame(all_jobs_sorted)
+            df_jobs['costo_total'] = pd.to_numeric(df_jobs['costo_total'], errors='coerce').fillna(0)
+            df_jobs = df_jobs.sort_values('costo_total', ascending=False).reset_index(drop=True)
+            rank = None
+            if job_id in df_jobs['id'].tolist():
+                rank = df_jobs.index[df_jobs['id'] == job_id].tolist()[0] + 1
+        except Exception:
+            rank = None
+
+        job_stats = {
+            'rank': rank,
+            'completion_percentage': 0
+        }
+
         return render_template('job_detail.html', 
-                             job_details=job_details,
-                             charts=charts)
+                             job=job,
+                             charts=charts,
+                             related_jobs=related_jobs,
+                             job_stats=job_stats,
+                             prev_job=prev_job,
+                             next_job=next_job)
     except Exception as e:
         flash(f'Error cargando detalles del trabajo: {str(e)}', 'error')
         return redirect(url_for('jobs_list'))
@@ -217,6 +280,39 @@ def api_job_detail(job_id):
     try:
         job_details = etl_processor.get_job_details(job_id)
         return jsonify(job_details)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/job-data/<int:job_id>')
+def api_job_data(job_id):
+    """API para datos analíticos del trabajo usado por la vista de detalle"""
+    try:
+        job_details = etl_processor.get_job_details(job_id)
+        ji = job_details.get('job_info', {})
+        all_jobs = etl_processor.get_all_jobs()
+
+        # Progreso ficticio basado en estado (no hay estado en BD, usar 0)
+        progress = {
+            'completed': 0,
+            'remaining': 1,
+            'percentage': 0
+        }
+
+        # Comparación de costos
+        df = pd.DataFrame(all_jobs)
+        current = float(ji.get('costo_total') or 0)
+        average = float(df['costo_total'].astype(float).mean()) if not df.empty else 0.0
+        maximum = float(df['costo_total'].astype(float).max()) if not df.empty else current
+        cost_comparison = {
+            'average': average,
+            'current': current,
+            'maximum': maximum
+        }
+
+        return jsonify({
+            'progress': progress,
+            'cost_comparison': cost_comparison
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
